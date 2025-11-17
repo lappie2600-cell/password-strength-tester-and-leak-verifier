@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Password Strength & Leak Verifier</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #a8edea, #fed6e3);
+    }
+    .container {
+      background: #fff;
+      padding: 25px 30px;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+      width: 350px;
+      text-align: center;
+    }
+    h2 {
+      margin-bottom: 15px;
+      font-size: 20px;
+      color: #333;
+    }
+    .input-box {
+      display: flex;
+      align-items: center;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .input-box input {
+      border: none;
+      outline: none;
+      flex: 1;
+      padding: 10px;
+      font-size: 14px;
+    }
+    .input-box button {
+      background: none;
+      border: none;
+      padding: 0 10px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .strength-bars {
+      display: flex;
+      height: 6px;
+      margin-bottom: 10px;
+      gap: 5px;
+    }
+    .bar {
+      flex: 1;
+      background: #e0e0e0;
+      border-radius: 4px;
+      transition: background 0.3s;
+    }
+    .bar.active.weak { background: #ff4b5c; }
+    .bar.active.medium { background: #f1c40f; }
+    .bar.active.strong { background: #2ecc71; }
+    .message {
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    .leak-message {
+      font-size: 13px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Password Strength & Leak Verifier</h2>
+    <div class="input-box">
+      <input type="password" id="password" placeholder="Type password" />
+      <button id="toggleBtn">SHOW</button>
+    </div>
+    <div class="strength-bars">
+      <div class="bar" id="bar1"></div>
+      <div class="bar" id="bar2"></div>
+      <div class="bar" id="bar3"></div>
+    </div>
+    <p class="message" id="message">Enter a password</p>
+    <button id="checkLeakBtn">Check Breach</button>
+    <p class="leak-message" id="leakMessage"></p>
+  </div>
+
+  <script>
+    const passwordInput = document.getElementById("password");
+    const toggleBtn = document.getElementById("toggleBtn");
+    const bars = [document.getElementById("bar1"), document.getElementById("bar2"), document.getElementById("bar3")];
+    const message = document.getElementById("message");
+    const leakMessage = document.getElementById("leakMessage");
+    const checkLeakBtn = document.getElementById("checkLeakBtn");
+
+    // Show/Hide password
+    toggleBtn.addEventListener("click", () => {
+      if (passwordInput.type === "password") {
+        passwordInput.type = "text";
+        toggleBtn.textContent = "HIDE";
+      } else {
+        passwordInput.type = "password";
+        toggleBtn.textContent = "SHOW";
+      }
+    });
+
+    // Check Password Strength
+    function checkStrength(password) {
+      const hasUpper = /[A-Z]/.test(password);
+      const hasLower = /[a-z]/.test(password);
+      const hasNumber = /[0-9]/.test(password);
+      const hasSpecial = /[^A-Za-z0-9]/.test(password);
+      const length = password.length;
+
+      if (length >= 12 && hasUpper && hasLower && hasNumber && hasSpecial) {
+        return "strong";
+      } else if (length >= 8 && ((hasUpper && hasLower) || (hasNumber && hasSpecial))) {
+        return "medium";
+      } else {
+        return "weak";
+      }
+    }
+
+    passwordInput.addEventListener("input", () => {
+      const val = passwordInput.value;
+      const strength = checkStrength(val);
+
+      bars.forEach(bar => bar.className = "bar");
+
+      if (val.length === 0) {
+        message.textContent = "Enter a password";
+      } else if (strength === "weak") {
+        bars[0].classList.add("active", "weak");
+        message.textContent = "Your password is too weak";
+      } else if (strength === "medium") {
+        bars[0].classList.add("active", "weak");
+        bars[1].classList.add("active", "medium");
+        message.textContent = "Your password is medium strength";
+      } else {
+        bars[0].classList.add("active", "weak");
+        bars[1].classList.add("active", "medium");
+        bars[2].classList.add("active", "strong");
+        message.textContent = "Your password is strong";
+      }
+    });
+
+    // SHA-1 hash function
+    async function sha1(str) {
+      const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    }
+
+    // Leak Check using HaveIBeenPwned API
+    checkLeakBtn.addEventListener("click", async () => {
+      const password = passwordInput.value;
+      if (!password) {
+        leakMessage.textContent = "Please enter a password first.";
+        leakMessage.style.color = "red";
+        return;
+      }
+
+      leakMessage.textContent = "Checking...";
+      const hash = await sha1(password);
+      const prefix = hash.slice(0, 5);
+      const suffix = hash.slice(5);
+      const response = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`);
+      const data = await response.text();
+
+      if (data.includes(suffix)) {
+        leakMessage.textContent = "⚠️ This password has been found in a breach! Please change it.";
+        leakMessage.style.color = "red";
+      } else {
+        leakMessage.textContent = "✅ This password has NOT been found in any known breaches.";
+        leakMessage.style.color = "green";
+      }
+    });
+  </script>
+</body>
+</html>
